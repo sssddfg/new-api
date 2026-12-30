@@ -39,10 +39,11 @@ func Distribute() func(c *gin.Context) {
 				service.RecordRequestPolicyTermination(c, types.NewErrorWithStatusCode(errors.New("request rejected"), types.ErrorCodeInvalidRequest, c.Writer.Status(), types.ErrOptionWithSkipRetry()))
 			}
 		}()
+		requestPath := common.NormalizeRelayPath(c.Request.URL.Path)
 		constraints := service.GetChannelConstraints(c)
 		constraints.AddFilter(taskdto.ChannelFilter{
 			Kind:        taskdto.FilterRequestPath,
-			RequestPath: c.Request.URL.Path,
+			RequestPath: requestPath,
 		})
 		service.AppendTaskPluginIdentityFilter(c, c.GetString("expected_task_plugin_key"))
 		modelRequest, shouldSelectChannel, err := getModelRequest(c)
@@ -112,7 +113,7 @@ func Distribute() func(c *gin.Context) {
 					Ctx:         c,
 					ModelName:   modelRequest.Model,
 					TokenGroup:  usingGroup,
-					RequestPath: c.Request.URL.Path,
+					RequestPath: requestPath,
 					Retry:       common.GetPointer(0),
 				})
 			}
@@ -248,13 +249,7 @@ func pinnedEndpointCandidateForChannel(c *gin.Context, channel *model.Channel, e
 		if selected >= 0 {
 			continue
 		}
-		if channel.Type == constant.ChannelTypeTaskPlugin || channel.Type == constant.ChannelTypeNewAPI {
-			if setting.BindsTaskPlugin(candidate.Meta.Key) {
-				selected = index
-			}
-			continue
-		}
-		if slices.Contains(candidate.Meta.ChannelTypes, channel.Type) {
+		if model.ChannelServesTaskPlugin(channel.Type, setting, candidate) {
 			selected = index
 		}
 	}
